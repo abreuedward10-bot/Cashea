@@ -724,6 +724,38 @@
 
     textarea { resize: vertical; min-height: 62px; }
 
+    /* Weekly Range Picker Box */
+    .range-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 12px;
+      margin: 8px 0 10px;
+    }
+
+    .range-box.hidden { display: none; }
+
+    .quick-range-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin-top: 8px;
+      margin-bottom: 8px;
+    }
+
+    .quick-range-btn {
+      padding: 7px 6px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--primary-text);
+      font-size: 11.5px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .quick-range-btn:active { transform: scale(0.96); }
+
     .btn-primary {
       width: 100%;
       border: none;
@@ -1000,7 +1032,7 @@
       <div class="card-box">
         <h2>Exportar tarjetas en imagen (PNG)</h2>
         <p class="help-text" style="margin-bottom:12px;">
-          Incluye el encabezado con el resumen de pagos de la semana, tarjetas compactas en pastillas, pagadas en rojo y detalles visibles.
+          Elige el rango de días del cintillo de próximos pagos y comparte la imagen directo por WhatsApp.
         </p>
 
         <div class="form-group">
@@ -1009,9 +1041,33 @@
         </div>
 
         <div class="switch-row">
-          <span>Mostrar resumen de la semana arriba</span>
+          <span>Mostrar cintillo de próximos pagos arriba</span>
           <input type="checkbox" id="imgShowWeeklyHeader" checked />
         </div>
+
+        <!-- Selector de rango Desde / Hasta para el cintillo -->
+        <div class="range-box" id="weeklyRangeBox">
+          <div class="form-row">
+            <div>
+              <label for="imgWeekFrom">Desde qué día</label>
+              <input type="date" id="imgWeekFrom" />
+            </div>
+            <div>
+              <label for="imgWeekTo">Hasta qué día</label>
+              <input type="date" id="imgWeekTo" />
+            </div>
+          </div>
+          <div class="quick-range-row">
+            <button type="button" class="quick-range-btn" id="btnRange7">Hoy + 7d</button>
+            <button type="button" class="quick-range-btn" id="btnRange14">Hoy + 14d</button>
+            <button type="button" class="quick-range-btn" id="btnRangeWeek">Lun – Dom</button>
+          </div>
+          <div class="switch-row" style="padding:4px 0 0; border-bottom:none; font-size:12px;">
+            <span>Incluir vencidas anteriores a "Desde"</span>
+            <input type="checkbox" id="imgIncludeOverdueInRange" />
+          </div>
+        </div>
+
         <div class="switch-row">
           <span>Mostrar detalles en cada tarjeta</span>
           <input type="checkbox" id="imgShowDetails" checked />
@@ -1251,10 +1307,12 @@
       return formatISO(d);
     }
 
+    function diffDaysBetween(fromISO, toISO) {
+      return Math.round((parseLocalDate(toISO) - parseLocalDate(fromISO)) / 86400000);
+    }
+
     function diffDaysFromToday(isoStr) {
-      const today = parseLocalDate(todayISO());
-      const target = parseLocalDate(isoStr);
-      return Math.round((target - today) / 86400000);
+      return diffDaysBetween(todayISO(), isoStr);
     }
 
     function formatDateHuman(isoStr) {
@@ -1732,7 +1790,74 @@
     }
 
     /* =====================================================================
-       GENERADOR DE IMAGEN PNG — ENCABEZADO SEMANAL + TARJETAS EN PASTILLAS
+       RANGO DE FECHAS PARA EL CINTILLO DE LA IMAGEN
+    ===================================================================== */
+    function setImageRange(fromISO, toISO) {
+      document.getElementById("imgWeekFrom").value = fromISO;
+      document.getElementById("imgWeekTo").value = toISO;
+      renderCardsImage();
+    }
+
+    function initWeeklyRangeDefaults() {
+      const today = todayISO();
+      document.getElementById("imgWeekFrom").value = today;
+      document.getElementById("imgWeekTo").value = addDaysISO(today, 7);
+    }
+
+    function getWeeklyRange() {
+      let from = document.getElementById("imgWeekFrom").value || todayISO();
+      let to = document.getElementById("imgWeekTo").value || addDaysISO(from, 7);
+      if (from > to) [from, to] = [to, from];
+      return { from, to };
+    }
+
+    document.getElementById("imgShowWeeklyHeader").addEventListener("change", e => {
+      document.getElementById("weeklyRangeBox").classList.toggle("hidden", !e.target.checked);
+      renderCardsImage();
+    });
+
+    document.getElementById("imgWeekFrom").addEventListener("change", e => {
+      const fromVal = e.target.value;
+      const toInput = document.getElementById("imgWeekTo");
+      if (fromVal && (!toInput.value || toInput.value < fromVal)) {
+        toInput.value = addDaysISO(fromVal, 7);
+      }
+      renderCardsImage();
+    });
+
+    document.getElementById("imgWeekTo").addEventListener("change", e => {
+      const toVal = e.target.value;
+      const fromInput = document.getElementById("imgWeekFrom");
+      if (toVal && fromInput.value && toVal < fromInput.value) {
+        fromInput.value = toVal;
+      }
+      renderCardsImage();
+    });
+
+    document.getElementById("btnRange7").addEventListener("click", () => {
+      const t = todayISO();
+      setImageRange(t, addDaysISO(t, 7));
+      showToast("Rango: próximos 7 días");
+    });
+
+    document.getElementById("btnRange14").addEventListener("click", () => {
+      const t = todayISO();
+      setImageRange(t, addDaysISO(t, 14));
+      showToast("Rango: próximos 14 días");
+    });
+
+    document.getElementById("btnRangeWeek").addEventListener("click", () => {
+      const now = parseLocalDate(todayISO());
+      const dow = now.getDay(); // 0 = domingo, 1 = lunes
+      const diffToMon = dow === 0 ? -6 : 1 - dow;
+      const monday = addDaysISO(todayISO(), diffToMon);
+      const sunday = addDaysISO(monday, 6);
+      setImageRange(monday, sunday);
+      showToast("Rango: Lunes a Domingo");
+    });
+
+    /* =====================================================================
+       GENERADOR DE IMAGEN PNG — CINTILLO CONFIGURABLE + TARJETAS EN PASTILLAS
     ===================================================================== */
     function refreshImageTagFilter() {
       const sel = document.getElementById("imgFilterTag");
@@ -1822,17 +1947,20 @@
     }
 
     function getWeeklyItemsForImage() {
+      const { from, to } = getWeeklyRange();
+      const includeOverdue = document.getElementById("imgIncludeOverdueInRange").checked;
       const items = [];
       getFilteredDebtsForImage().forEach(d => {
         d.cuotas.forEach(c => {
           if (c.pagada) return;
-          const diff = diffDaysFromToday(c.fecha);
-          if (diff <= 7) {
+          const inRange = c.fecha >= from && c.fecha <= to;
+          const isPriorOverdue = includeOverdue && c.fecha < from && diffDaysFromToday(c.fecha) < 0;
+          if (inRange || isPriorOverdue) {
             items.push({
               comercio: d.comercio,
               fecha: c.fecha,
               monto: Number(c.monto) || 0,
-              diff
+              diff: diffDaysFromToday(c.fecha)
             });
           }
         });
@@ -1848,6 +1976,13 @@
       const highlightOverdue = document.getElementById("imgHighlightOverdue").checked;
       const showFooter = document.getElementById("imgShowTotalFooter").checked;
 
+      const { from, to } = getWeeklyRange();
+      const dStart = formatCardDateParts(from);
+      const dEnd = formatCardDateParts(to);
+      const rangeLabel = from === to
+        ? `${dStart.day} ${dStart.month}`
+        : `${dStart.day} ${dStart.month} – ${dEnd.day} ${dEnd.month}`;
+
       const cards = getCardsForImage();
       const weeklyItems = showWeeklyHeader ? getWeeklyItemsForImage() : [];
       const weeklySum = weeklyItems.reduce((s, i) => s + i.monto, 0);
@@ -1857,9 +1992,8 @@
       const padY = 20;
       const gapX = 16;
       const gapY = 16;
-      const colW = (W - padX * 2 - gapX) / 2; // 512px
+      const colW = (W - padX * 2 - gapX) / 2;
 
-      // Medidas compactas de tarjetas
       const headerH = 64;
       const innerPadX = 16;
       const quotaBarH = 36;
@@ -1892,8 +2026,8 @@
         return;
       }
 
-      // Medidas del encabezado de resumen semanal
-      const bannerW = W - padX * 2; // 1040px
+      // Medidas del cintillo superior
+      const bannerW = W - padX * 2;
       const bannerTopH = 60;
       const weeklyRowH = 44;
       const weeklyRowGap = 8;
@@ -1942,22 +2076,19 @@
       canvas.width = W;
       canvas.height = totalH;
 
-      // Fondo blanco puro
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(0, 0, W, totalH);
 
-      /* ---------- ENCABEZADO: RESUMEN DE PAGOS DE LA SEMANA ---------- */
+      /* ---------- CINTILLO SUPERIOR: PRÓXIMOS PAGOS EN RANGO ---------- */
       if (showWeeklyHeader) {
         const bx = padX;
         const by = padY;
         const br = 18;
 
-        // Fondo general del banner
         ctx.fillStyle = "#f8fbff";
         roundRectPath(ctx, bx, by, bannerW, bannerH, br);
         ctx.fill();
 
-        // Franja superior azul marino
         ctx.save();
         roundRectPath(ctx, bx, by, bannerW, bannerH, br);
         ctx.clip();
@@ -1965,30 +2096,26 @@
         ctx.fillRect(bx, by, bannerW, bannerTopH);
         ctx.restore();
 
-        // Borde azul marino
         ctx.strokeStyle = "#0a2254";
         ctx.lineWidth = 3.2;
         roundRectPath(ctx, bx, by, bannerW, bannerH, br);
         ctx.stroke();
 
-        // Título y rango de fechas (hoy a +7 días)
-        const dStart = formatCardDateParts(todayISO());
-        const dEnd = formatCardDateParts(addDaysISO(todayISO(), 7));
-        const rangeLabel = `${dStart.day} ${dStart.month} – ${dEnd.day} ${dEnd.month}`;
+        const spanDays = diffDaysBetween(from, to);
+        const mainTitle = spanDays <= 7 ? "PAGOS DE LA SEMANA" : "PRÓXIMOS PAGOS";
 
         ctx.fillStyle = "#ffffff";
         ctx.font = `900 26px ${fontStack}`;
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
-        const mainTitle = "PAGOS DE ESTA SEMANA";
         ctx.fillText(mainTitle, bx + 20, by + bannerTopH / 2 + 1);
         const mainTitleW = ctx.measureText(mainTitle).width;
 
         ctx.fillStyle = "#93c5fd";
-        ctx.font = `700 21px ${fontStack}`;
+        ctx.font = `700 22px ${fontStack}`;
         ctx.fillText(`(${rangeLabel})`, bx + 20 + mainTitleW + 12, by + bannerTopH / 2 + 1);
 
-        // Recuadro con el TOTAL de la semana a la derecha
+        // Total del rango a la derecha
         const totalBadgeTxt = `Total: ${formatMoney(weeklySum)}`;
         ctx.font = `900 25px ${fontStack}`;
         const tbTextW = ctx.measureText(totalBadgeTxt).width;
@@ -2006,14 +2133,14 @@
         ctx.textBaseline = "middle";
         ctx.fillText(totalBadgeTxt, tbX + tbW / 2, tbY + tbH / 2 + 1);
 
-        // Contenido del banner semanal
+        // Contenido del cintillo
         const bodyY = by + bannerTopH;
         if (weeklyItems.length === 0) {
           ctx.fillStyle = "#15803d";
-          ctx.font = `800 24px ${fontStack}`;
+          ctx.font = `800 23px ${fontStack}`;
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
-          ctx.fillText("Sin cuotas pendientes por pagar esta semana", bx + bannerW / 2, bodyY + bannerBodyH / 2);
+          ctx.fillText(`Sin cuotas pendientes para ${rangeLabel}`, bx + bannerW / 2, bodyY + bannerBodyH / 2);
         } else {
           const itemGapX = 14;
           const itemPadSide = 14;
@@ -2029,7 +2156,6 @@
             const isOverdue = item.diff < 0;
             const isToday = item.diff === 0;
 
-            // Caja de cada cuota de la semana
             ctx.fillStyle = isOverdue ? "#fef2f2" : (isToday ? "#fffbeb" : "#ffffff");
             roundRectPath(ctx, ix, iy, itemColW, weeklyRowH, 10);
             ctx.fill();
@@ -2039,7 +2165,6 @@
             roundRectPath(ctx, ix, iy, itemColW, weeklyRowH, 10);
             ctx.stroke();
 
-            // Pastilla de fecha a la izquierda
             const dateBadgeW = 104;
             const dateBadgeH = 30;
             const dateBadgeX = ix + 8;
@@ -2056,7 +2181,6 @@
             ctx.textBaseline = "middle";
             ctx.fillText(dateBadgeTxt, dateBadgeX + dateBadgeW / 2, dateBadgeY + dateBadgeH / 2 + 1);
 
-            // Monto a la derecha
             const amtTxt = formatQuotaMoney(item.monto);
             ctx.font = `900 24px ${fontStack}`;
             ctx.fillStyle = isOverdue ? "#dc2626" : "#071c47";
@@ -2065,7 +2189,6 @@
             ctx.fillText(amtTxt, ix + itemColW - 12, cy + 1);
             const amtW = ctx.measureText(amtTxt).width;
 
-            // Nombre del comercio en el centro
             const storeX = dateBadgeX + dateBadgeW + 12;
             const storeMaxW = (ix + itemColW - 12 - amtW - 12) - storeX;
             ctx.font = `700 22px ${fontStack}`;
@@ -2275,9 +2398,9 @@
         ctx.fillText(formatMoney(totalCuotasSum), W - padX - 20, fy + 30);
       }
 
-      const totalQuotasCount = cards.reduce((s, c) => s + c.cuotasExport.length, 0);
-      document.getElementById("imgStatsText").textContent =
-        `Semana: ${weeklyItems.length} cuota(s) (${formatMoney(weeklySum)}) · ${cards.length} tarjetas · Total pendiente: ${formatMoney(totalCuotasSum)}`;
+      document.getElementById("imgStatsText").textContent = showWeeklyHeader
+        ? `Cintillo (${rangeLabel}): ${weeklyItems.length} cuota(s) (${formatMoney(weeklySum)}) · ${cards.length} tarjetas · Pendiente: ${formatMoney(totalCuotasSum)}`
+        : `${cards.length} tarjetas · Total pendiente: ${formatMoney(totalCuotasSum)}`;
     }
 
     function downloadCardsPng() {
@@ -2314,7 +2437,7 @@
       }, "image/png");
     }
 
-    ["imgFilterTag", "imgShowWeeklyHeader", "imgShowDetails", "imgOnlyPending", "imgHighlightOverdue", "imgShowTotalFooter"].forEach(id => {
+    ["imgFilterTag", "imgIncludeOverdueInRange", "imgShowDetails", "imgOnlyPending", "imgHighlightOverdue", "imgShowTotalFooter"].forEach(id => {
       document.getElementById(id).addEventListener("change", renderCardsImage);
     });
     document.getElementById("btnDownloadImg").addEventListener("click", downloadCardsPng);
@@ -2683,6 +2806,7 @@
        INICIO
     ===================================================================== */
     initTheme();
+    initWeeklyRangeDefaults();
     updateOnlineStatus();
     resetForm();
     renderAll();
