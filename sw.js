@@ -1,4 +1,4 @@
-const CACHE_NAME = "pagos-cashea-edward-v3";
+const CACHE_NAME = "pagos-cashea-edward-v6";
 const CORE_ASSETS = [
   "./",
   "./index.html",
