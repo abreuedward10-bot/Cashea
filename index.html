@@ -528,17 +528,38 @@
       line-height: 1.15;
     }
 
+    .debt-quota-sub {
+      font-size: 12.5px;
+      font-weight: 800;
+      color: var(--primary-text);
+      margin-top: 2px;
+    }
+
     .total-debt-box {
       background: var(--navy);
       color: #ffffff;
       border-radius: 10px;
-      padding: 5px 12px;
-      font-size: 18px;
-      font-weight: 900;
-      min-width: 66px;
+      padding: 4px 11px 5px;
+      min-width: 68px;
       text-align: center;
-      letter-spacing: -0.3px;
       flex-shrink: 0;
+      line-height: 1.1;
+    }
+
+    .total-debt-box small {
+      display: block;
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+      color: #93c5fd;
+      margin-bottom: 1px;
+    }
+
+    .total-debt-box strong {
+      display: block;
+      font-size: 17px;
+      font-weight: 900;
+      letter-spacing: -0.3px;
     }
 
     .debt-body {
@@ -1032,7 +1053,7 @@
       <div class="card-box">
         <h2>Exportar tarjetas en imagen (PNG)</h2>
         <p class="help-text" style="margin-bottom:12px;">
-          Elige el rango de días del cintillo de próximos pagos y comparte la imagen directo por WhatsApp.
+          Formato ultracompacto con cuota y total etiquetados en el encabezado, cintillo configurable y detalles visibles.
         </p>
 
         <div class="form-group">
@@ -1068,6 +1089,10 @@
           </div>
         </div>
 
+        <div class="switch-row">
+          <span>Ocultar tarjetas ya pagadas (100%)</span>
+          <input type="checkbox" id="imgHideCompletedCards" />
+        </div>
         <div class="switch-row">
           <span>Mostrar detalles en cada tarjeta</span>
           <input type="checkbox" id="imgShowDetails" checked />
@@ -1700,7 +1725,7 @@
               <span class="status-badge ${st.cls}">${esc(st.text)}</span>
             </div>
             <div class="pay-meta">
-              Cuota ${item.numero}/${item.totalCuotas} · Recuadro: <strong>$${formatCleanNum(item.deudaTotal)}</strong>
+              Cuota ${item.numero}/${item.totalCuotas} · Total: <strong>$${formatCleanNum(item.deudaTotal)}</strong>
             </div>
             ${item.detalles ? `<div class="pay-detail-note">${esc(item.detalles)}</div>` : ""}
           </div>
@@ -1739,6 +1764,7 @@
 
       container.innerHTML = filtered.map(debt => {
         const s = getDebtSummary(debt);
+        const quotaDisplay = formatQuotaMoney(debt.cuotas[0]?.monto ?? debt.montoCuota ?? 0);
         let badgeHtml = `<span class="status-badge normal">Al día</span>`;
         if (s.estado === "paid") badgeHtml = `<span class="status-badge paid">Completada</span>`;
         else if (s.estado === "overdue") badgeHtml = `<span class="status-badge overdue">${s.vencidas.length} vencida(s)</span>`;
@@ -1766,8 +1792,14 @@
         return `
           <article class="debt-card ${s.estado}">
             <div class="debt-card-top">
-              <h3 class="debt-title">${esc(debt.comercio)}</h3>
-              <div class="total-debt-box" title="Deuda entera">${formatCleanNum(s.total)}</div>
+              <div>
+                <h3 class="debt-title">${esc(debt.comercio)}</h3>
+                <div class="debt-quota-sub">Cuota: ${esc(quotaDisplay)}</div>
+              </div>
+              <div class="total-debt-box" title="Deuda entera">
+                <small>TOTAL</small>
+                <strong>${formatCleanNum(s.total)}</strong>
+              </div>
             </div>
             <div class="debt-body">
               <div class="debt-badges">
@@ -1848,7 +1880,7 @@
 
     document.getElementById("btnRangeWeek").addEventListener("click", () => {
       const now = parseLocalDate(todayISO());
-      const dow = now.getDay(); // 0 = domingo, 1 = lunes
+      const dow = now.getDay();
       const diffToMon = dow === 0 ? -6 : 1 - dow;
       const monday = addDaysISO(todayISO(), diffToMon);
       const sunday = addDaysISO(monday, 6);
@@ -1857,7 +1889,7 @@
     });
 
     /* =====================================================================
-       GENERADOR DE IMAGEN PNG — CINTILLO CONFIGURABLE + TARJETAS EN PASTILLAS
+       GENERADOR DE IMAGEN PNG — DISEÑO ULTRACOMPACTO (CUOTA + TOTAL ETIQUETADOS)
     ===================================================================== */
     function refreshImageTagFilter() {
       const sel = document.getElementById("imgFilterTag");
@@ -1938,7 +1970,9 @@
 
     function getCardsForImage() {
       const onlyPending = document.getElementById("imgOnlyPending").checked;
+      const hideCompleted = document.getElementById("imgHideCompletedCards").checked;
       return getFilteredDebtsForImage()
+        .filter(d => !hideCompleted || d.cuotas.some(c => !c.pagada))
         .map(d => {
           const cuotasFiltradas = onlyPending ? d.cuotas.filter(c => !c.pagada) : d.cuotas;
           return { ...d, cuotasExport: cuotasFiltradas };
@@ -1988,28 +2022,25 @@
       const weeklySum = weeklyItems.reduce((s, i) => s + i.monto, 0);
 
       const W = 1080;
-      const padX = 20;
-      const padY = 20;
-      const gapX = 16;
-      const gapY = 16;
-      const colW = (W - padX * 2 - gapX) / 2;
+      const padX = 18;
+      const padY = 18;
+      const gapX = 14;
+      const gapY = 12;
+      const colW = (W - padX * 2 - gapX) / 2; // 515px
 
-      const headerH = 64;
-      const innerPadX = 16;
-      const quotaBarH = 36;
-      const topGapAfterHeader = 10;
-      const gapAfterQuotaBar = 8;
+      // Medidas ultracompactas de tarjetas
+      const headerH = 70;
+      const innerPadX = 13;
+      const innerW = colW - innerPadX * 2; // 489px
+      const topGapAfterHeader = 9;
       const pillCols = 3;
-      const pillGapX = 9;
-      const pillGapY = 9;
-      const pillH = 44;
-      const innerW = colW - innerPadX * 2;
+      const pillGapX = 8;
+      const pillGapY = 7;
+      const pillH = 38;
       const pillW = (innerW - pillGapX * (pillCols - 1)) / pillCols;
-      const detailLineH = 26;
-      const detailPadY = 8;
-      const detailPadX = 12;
-      const detailMaxW = innerW - detailPadX * 2;
-      const bottomPad = 14;
+      const detailLineH = 24;
+      const detailGap = 7;
+      const bottomPad = 10;
       const fontStack = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 
       if (cards.length === 0) {
@@ -2026,40 +2057,36 @@
         return;
       }
 
-      // Medidas del cintillo superior
+      // Medidas compactas del cintillo superior
       const bannerW = W - padX * 2;
-      const bannerTopH = 60;
-      const weeklyRowH = 44;
-      const weeklyRowGap = 8;
-      const bannerBodyPadY = 12;
+      const bannerTopH = 52;
+      const weeklyRowH = 36;
+      const weeklyRowGap = 6;
+      const bannerBodyPadY = 9;
       const weeklyRows = Math.ceil(weeklyItems.length / 2);
       const bannerBodyH = weeklyItems.length === 0
-        ? 56
+        ? 48
         : (bannerBodyPadY * 2 + weeklyRows * weeklyRowH + Math.max(0, weeklyRows - 1) * weeklyRowGap);
       const bannerH = showWeeklyHeader ? (bannerTopH + bannerBodyH) : 0;
-      const cardsStartY = showWeeklyHeader ? (padY + bannerH + 18) : padY;
+      const cardsStartY = showWeeklyHeader ? (padY + bannerH + 14) : padY;
 
       // Calcular alturas de las tarjetas en 2 columnas balanceadas
-      ctx.font = `600 22px ${fontStack}`;
+      ctx.font = `600 21px ${fontStack}`;
       const colHeights = [cardsStartY, cardsStartY];
       const placed = cards.map(card => {
         const pillRows = Math.ceil(card.cuotasExport.length / pillCols);
         const pillsBlockH = pillRows * pillH + Math.max(0, pillRows - 1) * pillGapY;
         const detailLines = (showDetails && card.detalles && card.detalles.trim())
-          ? wrapCanvasText(ctx, card.detalles.trim(), detailMaxW)
+          ? wrapCanvasText(ctx, card.detalles.trim(), innerW)
           : [];
-        const detailBoxH = detailLines.length > 0
-          ? (detailLines.length * detailLineH + detailPadY * 2)
+        const detailBlockH = detailLines.length > 0
+          ? (detailGap + detailLines.length * detailLineH)
           : 0;
-        const detailGap = detailLines.length > 0 ? 10 : 0;
 
         const h = headerH
           + topGapAfterHeader
-          + quotaBarH
-          + gapAfterQuotaBar
           + pillsBlockH
-          + detailGap
-          + detailBoxH
+          + detailBlockH
           + bottomPad;
 
         const col = colHeights[0] <= colHeights[1] ? 0 : 1;
@@ -2067,10 +2094,10 @@
         const y = colHeights[col];
         colHeights[col] += h + gapY;
 
-        return { card, x, y, w: colW, h, pillsBlockH, detailLines, detailBoxH };
+        return { card, x, y, w: colW, h, pillsBlockH, detailLines };
       });
 
-      const footerH = showFooter ? 86 : 0;
+      const footerH = showFooter ? 74 : 0;
       const totalH = Math.max(colHeights[0], colHeights[1]) - gapY + padY + footerH;
 
       canvas.width = W;
@@ -2083,7 +2110,7 @@
       if (showWeeklyHeader) {
         const bx = padX;
         const by = padY;
-        const br = 18;
+        const br = 16;
 
         ctx.fillStyle = "#f8fbff";
         roundRectPath(ctx, bx, by, bannerW, bannerH, br);
@@ -2097,7 +2124,7 @@
         ctx.restore();
 
         ctx.strokeStyle = "#0a2254";
-        ctx.lineWidth = 3.2;
+        ctx.lineWidth = 3;
         roundRectPath(ctx, bx, by, bannerW, bannerH, br);
         ctx.stroke();
 
@@ -2105,27 +2132,27 @@
         const mainTitle = spanDays <= 7 ? "PAGOS DE LA SEMANA" : "PRÓXIMOS PAGOS";
 
         ctx.fillStyle = "#ffffff";
-        ctx.font = `900 26px ${fontStack}`;
+        ctx.font = `900 24px ${fontStack}`;
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
-        ctx.fillText(mainTitle, bx + 20, by + bannerTopH / 2 + 1);
+        ctx.fillText(mainTitle, bx + 18, by + bannerTopH / 2 + 1);
         const mainTitleW = ctx.measureText(mainTitle).width;
 
         ctx.fillStyle = "#93c5fd";
-        ctx.font = `700 22px ${fontStack}`;
-        ctx.fillText(`(${rangeLabel})`, bx + 20 + mainTitleW + 12, by + bannerTopH / 2 + 1);
+        ctx.font = `700 20px ${fontStack}`;
+        ctx.fillText(`(${rangeLabel})`, bx + 18 + mainTitleW + 10, by + bannerTopH / 2 + 1);
 
         // Total del rango a la derecha
         const totalBadgeTxt = `Total: ${formatMoney(weeklySum)}`;
-        ctx.font = `900 25px ${fontStack}`;
+        ctx.font = `900 23px ${fontStack}`;
         const tbTextW = ctx.measureText(totalBadgeTxt).width;
-        const tbW = tbTextW + 28;
-        const tbH = 40;
-        const tbX = bx + bannerW - tbW - 14;
+        const tbW = tbTextW + 24;
+        const tbH = 36;
+        const tbX = bx + bannerW - tbW - 12;
         const tbY = by + (bannerTopH - tbH) / 2;
 
         ctx.fillStyle = "#dbeafe";
-        roundRectPath(ctx, tbX, tbY, tbW, tbH, 10);
+        roundRectPath(ctx, tbX, tbY, tbW, tbH, 9);
         ctx.fill();
 
         ctx.fillStyle = "#071c47";
@@ -2137,13 +2164,13 @@
         const bodyY = by + bannerTopH;
         if (weeklyItems.length === 0) {
           ctx.fillStyle = "#15803d";
-          ctx.font = `800 23px ${fontStack}`;
+          ctx.font = `800 21px ${fontStack}`;
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
           ctx.fillText(`Sin cuotas pendientes para ${rangeLabel}`, bx + bannerW / 2, bodyY + bannerBodyH / 2);
         } else {
-          const itemGapX = 14;
-          const itemPadSide = 14;
+          const itemGapX = 12;
+          const itemPadSide = 12;
           const itemColW = (bannerW - itemPadSide * 2 - itemGapX) / 2;
 
           weeklyItems.forEach((item, idx) => {
@@ -2157,41 +2184,41 @@
             const isToday = item.diff === 0;
 
             ctx.fillStyle = isOverdue ? "#fef2f2" : (isToday ? "#fffbeb" : "#ffffff");
-            roundRectPath(ctx, ix, iy, itemColW, weeklyRowH, 10);
+            roundRectPath(ctx, ix, iy, itemColW, weeklyRowH, 9);
             ctx.fill();
 
             ctx.strokeStyle = isOverdue ? "#fca5a5" : (isToday ? "#fcd34d" : "#cfe0f8");
-            ctx.lineWidth = 2;
-            roundRectPath(ctx, ix, iy, itemColW, weeklyRowH, 10);
+            ctx.lineWidth = 1.8;
+            roundRectPath(ctx, ix, iy, itemColW, weeklyRowH, 9);
             ctx.stroke();
 
-            const dateBadgeW = 104;
-            const dateBadgeH = 30;
-            const dateBadgeX = ix + 8;
+            const dateBadgeW = 92;
+            const dateBadgeH = 26;
+            const dateBadgeX = ix + 6;
             const dateBadgeY = iy + (weeklyRowH - dateBadgeH) / 2;
             const dateBadgeTxt = isToday ? "HOY" : `${dp.day} ${dp.month}`;
 
             ctx.fillStyle = isOverdue ? "#dc2626" : (isToday ? "#d97706" : "#1d4ed8");
-            roundRectPath(ctx, dateBadgeX, dateBadgeY, dateBadgeW, dateBadgeH, 8);
+            roundRectPath(ctx, dateBadgeX, dateBadgeY, dateBadgeW, dateBadgeH, 7);
             ctx.fill();
 
             ctx.fillStyle = "#ffffff";
-            ctx.font = `800 20px ${fontStack}`;
+            ctx.font = `800 18px ${fontStack}`;
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
             ctx.fillText(dateBadgeTxt, dateBadgeX + dateBadgeW / 2, dateBadgeY + dateBadgeH / 2 + 1);
 
             const amtTxt = formatQuotaMoney(item.monto);
-            ctx.font = `900 24px ${fontStack}`;
+            ctx.font = `900 22px ${fontStack}`;
             ctx.fillStyle = isOverdue ? "#dc2626" : "#071c47";
             ctx.textAlign = "right";
             ctx.textBaseline = "middle";
-            ctx.fillText(amtTxt, ix + itemColW - 12, cy + 1);
+            ctx.fillText(amtTxt, ix + itemColW - 10, cy + 1);
             const amtW = ctx.measureText(amtTxt).width;
 
-            const storeX = dateBadgeX + dateBadgeW + 12;
-            const storeMaxW = (ix + itemColW - 12 - amtW - 12) - storeX;
-            ctx.font = `700 22px ${fontStack}`;
+            const storeX = dateBadgeX + dateBadgeW + 10;
+            const storeMaxW = (ix + itemColW - 10 - amtW - 10) - storeX;
+            ctx.font = `700 20px ${fontStack}`;
             ctx.fillStyle = "#0f172a";
             ctx.textAlign = "left";
             const storeLabel = isOverdue ? `${item.comercio} (venc.)` : item.comercio;
@@ -2200,14 +2227,16 @@
         }
       }
 
-      /* ---------- TARJETAS COMPACTAS EN 2 COLUMNAS ---------- */
-      placed.forEach(({ card, x, y, w, h, pillsBlockH, detailLines, detailBoxH }) => {
-        const radius = 18;
+      /* ---------- TARJETAS ULTRACOMPACTAS EN 2 COLUMNAS ---------- */
+      placed.forEach(({ card, x, y, w, h, pillsBlockH, detailLines }) => {
+        const radius = 16;
 
+        // Fondo de tarjeta
         ctx.fillStyle = "#ffffff";
         roundRectPath(ctx, x, y, w, h, radius);
         ctx.fill();
 
+        // Cabecera azul claro
         ctx.save();
         roundRectPath(ctx, x, y, w, h, radius);
         ctx.clip();
@@ -2215,87 +2244,71 @@
         ctx.fillRect(x, y, w, headerH);
         ctx.restore();
 
+        // Borde azul marino
         ctx.strokeStyle = "#0a2254";
-        ctx.lineWidth = 3.2;
+        ctx.lineWidth = 3;
         roundRectPath(ctx, x, y, w, h, radius);
         ctx.stroke();
 
-        // Recuadro azul oscuro con DEUDA ENTERA
+        // Recuadro azul oscuro a la derecha con etiqueta "TOTAL" + número
         const totalText = formatCleanNum(card.deudaTotal);
-        ctx.font = `900 33px ${fontStack}`;
-        const badgeTextW = ctx.measureText(totalText).width;
-        const badgeW = Math.max(94, badgeTextW + 28);
-        const badgeH = 44;
-        const badgeX = x + w - badgeW - 14;
+        ctx.font = `900 28px ${fontStack}`;
+        const numW = ctx.measureText(totalText).width;
+        ctx.font = `800 13px ${fontStack}`;
+        const lblW = ctx.measureText("TOTAL").width;
+        const badgeW = Math.max(84, Math.max(numW, lblW) + 24);
+        const badgeH = 54;
+        const badgeX = x + w - badgeW - 11;
         const badgeY = y + (headerH - badgeH) / 2;
 
         ctx.fillStyle = "#071c47";
-        roundRectPath(ctx, badgeX, badgeY, badgeW, badgeH, 11);
+        roundRectPath(ctx, badgeX, badgeY, badgeW, badgeH, 10);
         ctx.fill();
 
-        ctx.fillStyle = "#ffffff";
+        ctx.fillStyle = "#93c5fd";
+        ctx.font = `800 13px ${fontStack}`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(totalText, badgeX + badgeW / 2, badgeY + badgeH / 2 + 1);
+        ctx.fillText("TOTAL", badgeX + badgeW / 2, badgeY + 14);
 
-        // Nombre del comercio
-        const maxTitleW = badgeX - (x + innerPadX) - 12;
-        let titleSize = 33;
+        ctx.fillStyle = "#ffffff";
+        ctx.font = `900 28px ${fontStack}`;
+        ctx.fillText(totalText, badgeX + badgeW / 2, badgeY + 38);
+
+        // Izquierda de la cabecera: Línea 1 = Comercio | Línea 2 = Cuota: X $
+        const maxLeftW = badgeX - (x + innerPadX) - 10;
+        let titleSize = 28;
         ctx.font = `800 ${titleSize}px ${fontStack}`;
-        while (ctx.measureText(card.comercio).width > maxTitleW && titleSize > 21) {
+        while (ctx.measureText(card.comercio).width > maxLeftW && titleSize > 19) {
           titleSize -= 1;
           ctx.font = `800 ${titleSize}px ${fontStack}`;
         }
         ctx.fillStyle = "#081c44";
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
-        ctx.fillText(card.comercio, x + innerPadX, y + headerH / 2 + 1);
+        ctx.fillText(card.comercio, x + innerPadX, y + 23);
 
-        // Fila compacta de cuota
-        const quotaRowCenterY = y + headerH + topGapAfterHeader + quotaBarH / 2;
         const firstQuotaAmount = card.cuotasExport[0]?.monto ?? card.montoCuota ?? 0;
         const amountStr = formatQuotaMoney(firstQuotaAmount);
-
-        ctx.font = `700 24px ${fontStack}`;
-        ctx.fillStyle = "#475569";
-        ctx.textAlign = "left";
-        ctx.textBaseline = "middle";
-        const labelTxt = "Cuota:";
-        ctx.fillText(labelTxt, x + innerPadX, quotaRowCenterY);
-        const labelW = ctx.measureText(labelTxt).width;
-
-        ctx.font = `900 31px ${fontStack}`;
-        ctx.fillStyle = "#0b2a6b";
-        const amtX = x + innerPadX + labelW + 10;
-        ctx.fillText(amountStr, amtX, quotaRowCenterY);
-        const amtW = ctx.measureText(amountStr).width;
-
-        const arrowStartX = amtX + amtW + 12;
-        const arrowEndX = arrowStartX + 30;
-        ctx.strokeStyle = "#1e3a8a";
-        ctx.lineWidth = 2.8;
-        ctx.lineCap = "round";
-        ctx.lineJoin = "round";
-        ctx.beginPath();
-        ctx.moveTo(arrowStartX, quotaRowCenterY);
-        ctx.lineTo(arrowEndX, quotaRowCenterY);
-        ctx.moveTo(arrowEndX - 8, quotaRowCenterY - 6);
-        ctx.lineTo(arrowEndX, quotaRowCenterY);
-        ctx.lineTo(arrowEndX - 8, quotaRowCenterY + 6);
-        ctx.stroke();
-
         const pendingInCard = card.cuotasExport.filter(q => !q.pagada).length;
-        const totalShown = card.cuotasExport.length;
-        const countTxt = pendingInCard === 0
-          ? "Pagada"
-          : `${pendingInCard}/${totalShown} pend.`;
-        ctx.font = `700 21px ${fontStack}`;
-        ctx.fillStyle = pendingInCard === 0 ? "#dc2626" : "#64748b";
-        ctx.textAlign = "right";
-        ctx.fillText(countTxt, x + w - innerPadX, quotaRowCenterY);
+        const hasEmptySlotInLastRow = (card.cuotasExport.length % pillCols) !== 0;
+        const showPaidInHeader = pendingInCard === 0 && !hasEmptySlotInLastRow;
 
-        // Pastillas de fecha (3 por fila)
-        const pillsStartY = y + headerH + topGapAfterHeader + quotaBarH + gapAfterQuotaBar;
+        const quotaLine = showPaidInHeader
+          ? `Cuota: ${amountStr} · Pagada`
+          : `Cuota: ${amountStr}`;
+
+        let quotaSize = 21;
+        ctx.font = `800 ${quotaSize}px ${fontStack}`;
+        while (ctx.measureText(quotaLine).width > maxLeftW && quotaSize > 16) {
+          quotaSize -= 1;
+          ctx.font = `800 ${quotaSize}px ${fontStack}`;
+        }
+        ctx.fillStyle = showPaidInHeader ? "#dc2626" : "#1d4ed8";
+        ctx.fillText(quotaLine, x + innerPadX, y + 51);
+
+        // Pastillas de fecha (3 por fila, directo debajo de la cabecera)
+        const pillsStartY = y + headerH + topGapAfterHeader;
         card.cuotasExport.forEach((q, idx) => {
           const r = Math.floor(idx / pillCols);
           const c = idx % pillCols;
@@ -2320,15 +2333,15 @@
           }
 
           ctx.fillStyle = bg;
-          roundRectPath(ctx, px, py, pillW, pillH, 11);
+          roundRectPath(ctx, px, py, pillW, pillH, 10);
           ctx.fill();
 
           ctx.strokeStyle = stroke;
-          ctx.lineWidth = 2;
-          roundRectPath(ctx, px, py, pillW, pillH, 11);
+          ctx.lineWidth = 1.8;
+          roundRectPath(ctx, px, py, pillW, pillH, 10);
           ctx.stroke();
 
-          ctx.font = `800 25px ${fontStack}`;
+          ctx.font = `800 23px ${fontStack}`;
           ctx.fillStyle = txtColor;
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
@@ -2339,7 +2352,7 @@
           if (q.pagada) {
             const tw = ctx.measureText(dateTxt).width;
             ctx.strokeStyle = "#dc2626";
-            ctx.lineWidth = 2.8;
+            ctx.lineWidth = 2.6;
             ctx.beginPath();
             ctx.moveTo(cx - tw / 2 - 5, cy - 1);
             ctx.lineTo(cx + tw / 2 + 5, cy - 1);
@@ -2347,29 +2360,28 @@
           }
         });
 
-        // Recuadro compacto de DETALLES
+        // Si la tarjeta está 100% pagada y sobra espacio a la derecha en la última fila de pastillas
+        if (pendingInCard === 0 && hasEmptySlotInLastRow) {
+          const lastRowIndex = Math.floor((card.cuotasExport.length - 1) / pillCols);
+          const lastRowY = pillsStartY + lastRowIndex * (pillH + pillGapY) + pillH / 2 + 1;
+          ctx.font = `800 22px ${fontStack}`;
+          ctx.fillStyle = "#dc2626";
+          ctx.textAlign = "right";
+          ctx.textBaseline = "middle";
+          ctx.fillText("Pagada", x + w - innerPadX - 4, lastRowY);
+        }
+
+        // Línea limpia y compacta de DETALLES debajo de las pastillas
         if (detailLines.length > 0) {
-          const boxX = x + innerPadX;
-          const boxY = pillsStartY + pillsBlockH + 10;
-          const boxW = innerW;
-
-          ctx.fillStyle = "#eff6ff";
-          roundRectPath(ctx, boxX, boxY, boxW, detailBoxH, 10);
-          ctx.fill();
-
-          ctx.strokeStyle = "#bfdbfe";
-          ctx.lineWidth = 1.8;
-          roundRectPath(ctx, boxX, boxY, boxW, detailBoxH, 10);
-          ctx.stroke();
-
+          const detailStartY = pillsStartY + pillsBlockH + detailGap;
           ctx.fillStyle = "#1e3a8a";
-          ctx.font = `600 22px ${fontStack}`;
+          ctx.font = `600 21px ${fontStack}`;
           ctx.textAlign = "left";
           ctx.textBaseline = "middle";
 
           detailLines.forEach((line, i) => {
-            const ly = boxY + detailPadY + i * detailLineH + detailLineH / 2;
-            ctx.fillText(line, boxX + detailPadX, ly);
+            const ly = detailStartY + i * detailLineH + detailLineH / 2;
+            ctx.fillText(line, x + innerPadX + 2, ly);
           });
         }
       });
@@ -2379,23 +2391,23 @@
       if (showFooter) {
         const fy = totalH - footerH + 6;
         ctx.fillStyle = "#eff6ff";
-        roundRectPath(ctx, padX, fy, W - padX * 2, 60, 14);
+        roundRectPath(ctx, padX, fy, W - padX * 2, 52, 12);
         ctx.fill();
         ctx.strokeStyle = "#bfdbfe";
         ctx.lineWidth = 2;
-        roundRectPath(ctx, padX, fy, W - padX * 2, 60, 14);
+        roundRectPath(ctx, padX, fy, W - padX * 2, 52, 12);
         ctx.stroke();
 
         ctx.fillStyle = "#0b2559";
-        ctx.font = `800 26px ${fontStack}`;
+        ctx.font = `800 24px ${fontStack}`;
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
-        ctx.fillText(`Total cuotas pendientes (${cards.length} tarjetas):`, padX + 20, fy + 30);
+        ctx.fillText(`Total cuotas pendientes (${cards.length} tarjetas):`, padX + 18, fy + 26);
 
         ctx.textAlign = "right";
         ctx.fillStyle = "#1d4ed8";
-        ctx.font = `900 30px ${fontStack}`;
-        ctx.fillText(formatMoney(totalCuotasSum), W - padX - 20, fy + 30);
+        ctx.font = `900 28px ${fontStack}`;
+        ctx.fillText(formatMoney(totalCuotasSum), W - padX - 18, fy + 26);
       }
 
       document.getElementById("imgStatsText").textContent = showWeeklyHeader
@@ -2437,7 +2449,15 @@
       }, "image/png");
     }
 
-    ["imgFilterTag", "imgIncludeOverdueInRange", "imgShowDetails", "imgOnlyPending", "imgHighlightOverdue", "imgShowTotalFooter"].forEach(id => {
+    [
+      "imgFilterTag",
+      "imgIncludeOverdueInRange",
+      "imgHideCompletedCards",
+      "imgShowDetails",
+      "imgOnlyPending",
+      "imgHighlightOverdue",
+      "imgShowTotalFooter"
+    ].forEach(id => {
       document.getElementById(id).addEventListener("change", renderCardsImage);
     });
     document.getElementById("btnDownloadImg").addEventListener("click", downloadCardsPng);
